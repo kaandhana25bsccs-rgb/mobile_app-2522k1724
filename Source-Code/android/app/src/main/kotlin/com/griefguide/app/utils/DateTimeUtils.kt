@@ -1,6 +1,18 @@
 package com.griefguide.app.utils
 
-/**
- * Shared date/time formatting and helper utilities.
- */
-object DateTimeUtils
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+object DateTimeUtils {
+    private val dateFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+
+    fun formatDate(epochMillis: Long): String {
+        return Instant.ofEpochMilli(epochMillis)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .format(dateFormatter)
+    }
+}

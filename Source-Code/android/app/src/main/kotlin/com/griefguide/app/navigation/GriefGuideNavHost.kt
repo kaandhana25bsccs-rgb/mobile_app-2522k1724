@@ -21,6 +21,7 @@ import com.griefguide.app.ui.screens.ExercisesScreen
 import com.griefguide.app.ui.screens.HomeScreen
 import com.griefguide.app.ui.screens.HomeViewModel
 import com.griefguide.app.ui.screens.JournalScreen
+import com.griefguide.app.ui.screens.JournalViewModel
 import com.griefguide.app.ui.screens.SettingsScreen
 import com.griefguide.app.ui.screens.SupportScreen
 import com.griefguide.app.ui.screens.WelcomeScreen
@@ -122,7 +123,10 @@ fun GriefGuideNavHost(
                 )
             }
             composable(AppDestination.Journal.route) {
-                JournalScreen()
+                val journalViewModel: JournalViewModel = viewModel(
+                    factory = JournalViewModel.Factory(appContainer.journalRepository)
+                )
+                JournalScreen(viewModel = journalViewModel)
             }
             composable(AppDestination.Dates.route) {
                 DatesScreen()
