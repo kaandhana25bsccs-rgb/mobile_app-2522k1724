@@ -1,15 +1,17 @@
 package com.griefguide.app.ui.screens
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.griefguide.app.ui.components.AppScaffold
+import com.griefguide.app.ui.components.GriefGuideCard
+import com.griefguide.app.ui.components.Spacing
 
 @Composable
 fun HomeScreen(
@@ -18,14 +20,22 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    AppScaffold(modifier = modifier) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = uiState.title)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+    ) {
+        Text(
+            text = uiState.title,
+            style = MaterialTheme.typography.headlineMedium
+        )
+        GriefGuideCard {
+            Text(
+                text = "Welcome back. Take a quiet moment for yourself today.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
