@@ -1,0 +1,34 @@
+package com.griefguide.app.notifications
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.griefguide.app.GriefGuideApplication
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class BootCompletedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+
+        val pendingResult = goAsync()
+        val app = context.applicationContext as? GriefGuideApplication
+        if (app == null) {
+            pendingResult.finish()
+            return
+        }
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val dates = app.container.importantDateRepository.observeAllDates().first()
+                dates.filter { it.reminderEnabled }.forEach { date ->
+                    app.container.notificationHelper.scheduleReminder(date)
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}

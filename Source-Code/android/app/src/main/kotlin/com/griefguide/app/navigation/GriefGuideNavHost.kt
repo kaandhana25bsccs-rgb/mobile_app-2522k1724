@@ -25,6 +25,7 @@ import com.griefguide.app.ui.screens.JournalScreen
 import com.griefguide.app.ui.screens.JournalViewModel
 import com.griefguide.app.ui.screens.SettingsScreen
 import com.griefguide.app.ui.screens.SupportScreen
+import com.griefguide.app.ui.screens.SupportViewModel
 import com.griefguide.app.ui.screens.WelcomeScreen
 import kotlinx.coroutines.launch
 
@@ -131,7 +132,10 @@ fun GriefGuideNavHost(
             }
             composable(AppDestination.Dates.route) {
                 val datesViewModel: DatesViewModel = viewModel(
-                    factory = DatesViewModel.Factory(appContainer.importantDateRepository)
+                    factory = DatesViewModel.Factory(
+                        appContainer.importantDateRepository,
+                        appContainer.notificationHelper
+                    )
                 )
                 DatesScreen(viewModel = datesViewModel)
             }
@@ -139,7 +143,10 @@ fun GriefGuideNavHost(
                 ExercisesScreen()
             }
             composable(AppDestination.Support.route) {
-                SupportScreen()
+                val supportViewModel: SupportViewModel = viewModel(
+                    factory = SupportViewModel.Factory(appContainer.supportRepository)
+                )
+                SupportScreen(viewModel = supportViewModel)
             }
             composable(AppDestination.Settings.route) {
                 SettingsScreen()

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.griefguide.app.data.local.ImportantDateEntity
 import com.griefguide.app.data.local.ImportantDateType
 import com.griefguide.app.data.repository.ImportantDateRepository
+import com.griefguide.app.notifications.NotificationHelper
 import com.griefguide.app.utils.DateTimeUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,7 +28,8 @@ data class DatesUiState(
 )
 
 class DatesViewModel(
-    private val importantDateRepository: ImportantDateRepository
+    private val importantDateRepository: ImportantDateRepository,
+    private val notificationHelper: NotificationHelper
 ) : ViewModel() {
 
     private val statusMessageFlow = MutableStateFlow<String?>(null)
@@ -90,25 +92,38 @@ class DatesViewModel(
         )
 
         viewModelScope.launch {
-            importantDateRepository.saveDate(entity)
-            statusMessageFlow.value = "Important date saved."
+            val savedId = importantDateRepository.saveDate(entity)
+            val savedEntity = entity.copy(id = savedId)
+            if (savedEntity.reminderEnabled) {
+                val scheduled = notificationHelper.scheduleReminder(savedEntity)
+                statusMessageFlow.value = if (scheduled) {
+                    "Important date saved and reminder scheduled."
+                } else {
+                    "Important date saved. Enable notification permission to receive reminders."
+                }
+            } else {
+                notificationHelper.cancelReminder(savedId)
+                statusMessageFlow.value = "Important date saved."
+            }
         }
     }
 
     fun deleteDate(entity: ImportantDateEntity) {
         viewModelScope.launch {
+            notificationHelper.cancelReminder(entity.id)
             importantDateRepository.deleteDate(entity)
             statusMessageFlow.value = "Important date removed."
         }
     }
 
     class Factory(
-        private val importantDateRepository: ImportantDateRepository
+        private val importantDateRepository: ImportantDateRepository,
+        private val notificationHelper: NotificationHelper
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(DatesViewModel::class.java)) {
-                return DatesViewModel(importantDateRepository) as T
+                return DatesViewModel(importantDateRepository, notificationHelper) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
