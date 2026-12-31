@@ -1,28 +1,21 @@
 package com.griefguide.app.navigation
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.griefguide.app.data.AppContainer
+import com.griefguide.app.ui.components.GriefGuideBottomBar
+import com.griefguide.app.ui.components.GriefGuideTopBar
 import com.griefguide.app.ui.screens.DatesScreen
 import com.griefguide.app.ui.screens.ExercisesScreen
 import com.griefguide.app.ui.screens.HomeScreen
@@ -31,56 +24,59 @@ import com.griefguide.app.ui.screens.JournalScreen
 import com.griefguide.app.ui.screens.SettingsScreen
 import com.griefguide.app.ui.screens.SupportScreen
 import com.griefguide.app.ui.screens.WelcomeScreen
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GriefGuideNavHost(
     appContainer: AppContainer,
     modifier: Modifier = Modifier
 ) {
+    val onboardingCompleted by appContainer.userPreferencesRepository
+        .onboardingCompleted
+        .collectAsState(initial = null)
+
+    val resolvedOnboarding = onboardingCompleted ?: return
+
     val navController = rememberNavController()
+    val coroutineScope = rememberCoroutineScope()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
 
+    val startDestination = if (resolvedOnboarding) {
+        AppDestination.Home.route
+    } else {
+        AppDestination.Welcome.route
+    }
+
     val showBottomBar = currentRoute in bottomNavItems.map { it.destination.route }
     val showTopBar = currentRoute != AppDestination.Welcome.route
+
+    val navigateToTopLevel: (AppDestination) -> Unit = { destination ->
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         modifier = modifier,
         topBar = {
             if (showTopBar) {
-                TopAppBar(
-                    title = {
-                        val title = AppDestination.entries
-                            .firstOrNull { it.route == currentRoute }
-                            ?.label ?: "GriefGuide"
-                        Text(text = title)
-                    },
-                    navigationIcon = {
-                        if (currentRoute == AppDestination.Settings.route) {
-                            IconButton(onClick = { navController.popBackStack() }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.outlined.ArrowBack,
-                                    contentDescription = "Back"
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        if (currentRoute != AppDestination.Settings.route) {
-                            IconButton(
-                                onClick = {
-                                    navController.navigate(AppDestination.Settings.route) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = "Settings"
-                                )
-                            }
+                val title = AppDestination.entries
+                    .firstOrNull { it.route == currentRoute }
+                    ?.label ?: "GriefGuide"
+                GriefGuideTopBar(
+                    title = title,
+                    showBackButton = currentRoute == AppDestination.Settings.route,
+                    onBackClick = { navController.popBackStack() },
+                    showSettingsAction = currentRoute != AppDestination.Settings.route,
+                    onSettingsClick = {
+                        navController.navigate(AppDestination.Settings.route) {
+                            launchSingleTop = true
                         }
                     }
                 )
@@ -88,43 +84,24 @@ fun GriefGuideNavHost(
         },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    bottomNavItems.forEach { item ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route == item.destination.route
-                        } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(item.destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.destination.label
-                                )
-                            },
-                            label = { Text(text = item.destination.label) }
-                        )
-                    }
-                }
+                GriefGuideBottomBar(
+                    currentDestination = currentDestination,
+                    onNavigate = navigateToTopLevel
+                )
             }
         }
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = AppDestination.Welcome.route,
+            startDestination = startDestination,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(AppDestination.Welcome.route) {
                 WelcomeScreen(
                     onContinue = {
+                        coroutineScope.launch {
+                            appContainer.userPreferencesRepository.setOnboardingCompleted(true)
+                        }
                         navController.navigate(AppDestination.Home.route) {
                             popUpTo(AppDestination.Welcome.route) { inclusive = true }
                             launchSingleTop = true
@@ -134,9 +111,15 @@ fun GriefGuideNavHost(
             }
             composable(AppDestination.Home.route) {
                 val homeViewModel: HomeViewModel = viewModel(
-                    factory = HomeViewModel.Factory(appContainer.getWelcomeMessageUseCase)
+                    factory = HomeViewModel.Factory(appContainer.journalRepository)
                 )
-                HomeScreen(viewModel = homeViewModel)
+                HomeScreen(
+                    viewModel = homeViewModel,
+                    onNavigateToJournal = { navigateToTopLevel(AppDestination.Journal) },
+                    onNavigateToDates = { navigateToTopLevel(AppDestination.Dates) },
+                    onNavigateToExercises = { navigateToTopLevel(AppDestination.Exercises) },
+                    onNavigateToSupport = { navigateToTopLevel(AppDestination.Support) }
+                )
             }
             composable(AppDestination.Journal.route) {
                 JournalScreen()

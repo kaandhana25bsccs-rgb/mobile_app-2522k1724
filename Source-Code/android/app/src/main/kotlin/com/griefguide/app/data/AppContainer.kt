@@ -1,8 +1,14 @@
 package com.griefguide.app.data
 
 import android.content.Context
+import com.griefguide.app.data.local.GriefGuideDatabase
+import com.griefguide.app.data.local.UserPreferencesDataStore
 import com.griefguide.app.data.repository.DefaultGriefGuideRepository
+import com.griefguide.app.data.repository.DefaultUserPreferencesRepository
 import com.griefguide.app.data.repository.GriefGuideRepository
+import com.griefguide.app.data.repository.JournalRepository
+import com.griefguide.app.data.repository.LocalJournalRepository
+import com.griefguide.app.data.repository.UserPreferencesRepository
 import com.griefguide.app.domain.GetWelcomeMessageUseCase
 import com.griefguide.app.notifications.NotificationHelper
 
@@ -11,13 +17,28 @@ import com.griefguide.app.notifications.NotificationHelper
  */
 interface AppContainer {
     val repository: GriefGuideRepository
+    val journalRepository: JournalRepository
+    val userPreferencesRepository: UserPreferencesRepository
     val getWelcomeMessageUseCase: GetWelcomeMessageUseCase
     val notificationHelper: NotificationHelper
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
+    private val appContext = context.applicationContext
+    private val database: GriefGuideDatabase by lazy {
+        GriefGuideDatabase.getInstance(appContext)
+    }
+
     override val repository: GriefGuideRepository by lazy {
         DefaultGriefGuideRepository()
+    }
+
+    override val journalRepository: JournalRepository by lazy {
+        LocalJournalRepository(database.journalDao())
+    }
+
+    override val userPreferencesRepository: UserPreferencesRepository by lazy {
+        DefaultUserPreferencesRepository(UserPreferencesDataStore(appContext))
     }
 
     override val getWelcomeMessageUseCase: GetWelcomeMessageUseCase by lazy {
@@ -25,6 +46,6 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val notificationHelper: NotificationHelper by lazy {
-        NotificationHelper(context.applicationContext)
+        NotificationHelper(appContext)
     }
 }
