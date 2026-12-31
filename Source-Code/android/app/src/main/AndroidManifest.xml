@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
+        android:name=".GriefGuideApplication"
         android:allowBackup="true"
         android:label="GriefGuide"
         android:supportsRtl="true"
