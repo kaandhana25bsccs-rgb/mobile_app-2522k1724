@@ -11,6 +11,7 @@ interface JournalRepository {
     suspend fun getEntryById(id: Long): JournalEntryEntity?
     suspend fun saveEntry(entry: JournalEntryEntity): Long
     suspend fun deleteEntry(entry: JournalEntryEntity)
+    suspend fun deleteAllEntries()
 }
 
 class LocalJournalRepository(
@@ -34,5 +35,9 @@ class LocalJournalRepository(
 
     override suspend fun deleteEntry(entry: JournalEntryEntity) {
         journalDao.delete(entry)
+    }
+
+    override suspend fun deleteAllEntries() {
+        journalDao.deleteAll()
     }
 }

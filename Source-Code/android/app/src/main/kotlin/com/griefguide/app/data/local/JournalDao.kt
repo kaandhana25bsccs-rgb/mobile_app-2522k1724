@@ -27,4 +27,7 @@ interface JournalDao {
 
     @Delete
     suspend fun delete(entry: JournalEntryEntity)
+
+    @Query("DELETE FROM journal_entries")
+    suspend fun deleteAll()
 }

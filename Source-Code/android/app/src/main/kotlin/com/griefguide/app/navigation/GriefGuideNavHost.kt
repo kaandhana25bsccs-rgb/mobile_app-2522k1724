@@ -24,6 +24,7 @@ import com.griefguide.app.ui.screens.HomeViewModel
 import com.griefguide.app.ui.screens.JournalScreen
 import com.griefguide.app.ui.screens.JournalViewModel
 import com.griefguide.app.ui.screens.SettingsScreen
+import com.griefguide.app.ui.screens.SettingsViewModel
 import com.griefguide.app.ui.screens.SupportScreen
 import com.griefguide.app.ui.screens.SupportViewModel
 import com.griefguide.app.ui.screens.WelcomeScreen
@@ -149,7 +150,13 @@ fun GriefGuideNavHost(
                 SupportScreen(viewModel = supportViewModel)
             }
             composable(AppDestination.Settings.route) {
-                SettingsScreen()
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.Factory(
+                        appContainer.userPreferencesRepository,
+                        appContainer.journalRepository
+                    )
+                )
+                SettingsScreen(viewModel = settingsViewModel)
             }
         }
     }
