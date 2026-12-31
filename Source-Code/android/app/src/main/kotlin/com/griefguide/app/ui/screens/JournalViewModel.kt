@@ -17,7 +17,8 @@ data class JournalUiState(
     val selectedType: JournalEntryType = JournalEntryType.MEMORY,
     val memories: List<JournalEntryEntity> = emptyList(),
     val letters: List<JournalEntryEntity> = emptyList(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    val statusMessage: String? = null
 ) {
     val visibleEntries: List<JournalEntryEntity>
         get() = if (selectedType == JournalEntryType.MEMORY) memories else letters
@@ -28,16 +29,19 @@ class JournalViewModel(
 ) : ViewModel() {
 
     private val selectedTypeFlow = MutableStateFlow(JournalEntryType.MEMORY)
+    private val statusMessageFlow = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<JournalUiState> = combine(
         selectedTypeFlow,
-        journalRepository.observeAllEntries()
-    ) { selectedType, entries ->
+        journalRepository.observeAllEntries(),
+        statusMessageFlow
+    ) { selectedType, entries, statusMessage ->
         JournalUiState(
             selectedType = selectedType,
             memories = entries.filter { it.entryType == JournalEntryType.MEMORY },
             letters = entries.filter { it.entryType == JournalEntryType.UNSENT_LETTER },
-            isLoading = false
+            isLoading = false,
+            statusMessage = statusMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -49,30 +53,60 @@ class JournalViewModel(
         selectedTypeFlow.value = type
     }
 
-    fun saveEntry(title: String, content: String, type: JournalEntryType) {
+    fun clearStatusMessage() {
+        statusMessageFlow.value = null
+    }
+
+    fun saveEntry(
+        existingEntry: JournalEntryEntity?,
+        title: String,
+        content: String,
+        type: JournalEntryType,
+        associatedDateMillis: Long? = null
+    ) {
         val trimmedTitle = title.trim()
         val trimmedContent = content.trim()
-        if (trimmedTitle.isEmpty() && trimmedContent.isEmpty()) return
+        if (trimmedTitle.isEmpty() && trimmedContent.isEmpty()) {
+            statusMessageFlow.value = "Please write a title or some words before saving."
+            return
+        }
 
         val now = System.currentTimeMillis()
-        viewModelScope.launch {
-            journalRepository.saveEntry(
-                JournalEntryEntity(
-                    title = trimmedTitle.ifEmpty {
-                        if (type == JournalEntryType.MEMORY) "Untitled Memory" else "Unsent Letter"
-                    },
-                    content = trimmedContent,
-                    createdAt = now,
-                    updatedAt = now,
-                    entryType = type
-                )
+        val entryToSave = if (existingEntry != null) {
+            existingEntry.copy(
+                title = trimmedTitle.ifEmpty {
+                    if (type == JournalEntryType.MEMORY) "Untitled Memory" else "Unsent Letter"
+                },
+                content = trimmedContent,
+                updatedAt = now,
+                createdAt = associatedDateMillis ?: existingEntry.createdAt
             )
+        } else {
+            JournalEntryEntity(
+                title = trimmedTitle.ifEmpty {
+                    if (type == JournalEntryType.MEMORY) "Untitled Memory" else "Unsent Letter"
+                },
+                content = trimmedContent,
+                createdAt = associatedDateMillis ?: now,
+                updatedAt = now,
+                entryType = type
+            )
+        }
+
+        viewModelScope.launch {
+            journalRepository.saveEntry(entryToSave)
+            statusMessageFlow.value = if (type == JournalEntryType.MEMORY) {
+                "Memory saved privately."
+            } else {
+                "Letter saved privately on your device."
+            }
         }
     }
 
     fun deleteEntry(entry: JournalEntryEntity) {
         viewModelScope.launch {
             journalRepository.deleteEntry(entry)
+            statusMessageFlow.value = "Entry removed."
         }
     }
 

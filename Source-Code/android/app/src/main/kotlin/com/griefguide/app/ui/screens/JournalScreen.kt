@@ -13,20 +13,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +59,16 @@ fun JournalScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var composerType by remember { mutableStateOf<JournalEntryType?>(null) }
+    var editingEntry by remember { mutableStateOf<JournalEntryEntity?>(null) }
     var entryToDelete by remember { mutableStateOf<JournalEntryEntity?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.statusMessage) {
+        uiState.statusMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearStatusMessage()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -64,12 +82,18 @@ fun JournalScreen(
         ) {
             GriefGuidePrimaryButton(
                 text = "Add Memory",
-                onClick = { composerType = JournalEntryType.MEMORY },
+                onClick = {
+                    editingEntry = null
+                    composerType = JournalEntryType.MEMORY
+                },
                 modifier = Modifier.weight(1f)
             )
             GriefGuideSecondaryButton(
                 text = "Add Letter",
-                onClick = { composerType = JournalEntryType.UNSENT_LETTER },
+                onClick = {
+                    editingEntry = null
+                    composerType = JournalEntryType.UNSENT_LETTER
+                },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -88,6 +112,26 @@ fun JournalScreen(
             )
         }
 
+        if (uiState.selectedType == JournalEntryType.UNSENT_LETTER) {
+            GriefGuideCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Letters are private journal entries stored only on your device. They are never sent or shared.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         when {
             uiState.isLoading -> LoadingIndicator()
             uiState.visibleEntries.isEmpty() -> {
@@ -101,33 +145,53 @@ fun JournalScreen(
                         "Write whatever is on your heart—these letters stay privately on your device."
                     },
                     actionLabel = if (isMemory) "Write a Memory" else "Write a Letter",
-                    onAction = { composerType = uiState.selectedType }
+                    onAction = {
+                        editingEntry = null
+                        composerType = uiState.selectedType
+                    }
                 )
             }
             else -> {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.weight(1f)
                 ) {
                     items(uiState.visibleEntries, key = { it.id }) { entry ->
                         JournalEntryCard(
                             entry = entry,
+                            onClick = {
+                                editingEntry = entry
+                                composerType = entry.entryType
+                            },
                             onDeleteClick = { entryToDelete = entry }
                         )
                     }
                 }
             }
         }
+
+        SnackbarHost(hostState = snackbarHostState)
     }
 
     composerType?.let { type ->
         JournalComposerDialog(
             type = type,
-            onDismiss = { composerType = null },
-            onSave = { title, content ->
-                viewModel.saveEntry(title = title, content = content, type = type)
+            existingEntry = editingEntry,
+            onDismiss = {
+                composerType = null
+                editingEntry = null
+            },
+            onSave = { title, content, dateMillis ->
+                viewModel.saveEntry(
+                    existingEntry = editingEntry,
+                    title = title,
+                    content = content,
+                    type = type,
+                    associatedDateMillis = dateMillis
+                )
                 viewModel.selectTab(type)
                 composerType = null
+                editingEntry = null
             }
         )
     }
@@ -149,9 +213,10 @@ fun JournalScreen(
 @Composable
 private fun JournalEntryCard(
     entry: JournalEntryEntity,
+    onClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    GriefGuideCard {
+    GriefGuideCard(onClick = onClick) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -191,15 +256,27 @@ private fun JournalEntryCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun JournalComposerDialog(
     type: JournalEntryType,
+    existingEntry: JournalEntryEntity?,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
+    onSave: (String, String, Long?) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf("") }
-    val heading = if (type == JournalEntryType.MEMORY) "New Memory" else "New Unsent Letter"
+    var title by rememberSaveable(existingEntry?.id) { mutableStateOf(existingEntry?.title ?: "") }
+    var content by rememberSaveable(existingEntry?.id) { mutableStateOf(existingEntry?.content ?: "") }
+    var selectedDateMillis by rememberSaveable(existingEntry?.id) {
+        mutableStateOf(existingEntry?.createdAt)
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val heading = when {
+        existingEntry != null && type == JournalEntryType.MEMORY -> "Edit Memory"
+        existingEntry != null && type == JournalEntryType.UNSENT_LETTER -> "Edit Unsent Letter"
+        type == JournalEntryType.MEMORY -> "New Memory"
+        else -> "New Unsent Letter"
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -209,19 +286,29 @@ private fun JournalComposerDialog(
                 GriefGuideTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = "Title",
+                    label = if (type == JournalEntryType.MEMORY) "Title" else "Title (optional)",
                     singleLine = true
                 )
                 GriefGuideTextField(
                     value = content,
                     onValueChange = { content = it },
-                    label = if (type == JournalEntryType.MEMORY) "Share your memory..." else "Write your letter...",
-                    minLines = 4
+                    label = if (type == JournalEntryType.MEMORY) {
+                        "Share your memory..."
+                    } else {
+                        "Write freely..."
+                    },
+                    minLines = 5
                 )
+                if (type == JournalEntryType.MEMORY) {
+                    TextButton(onClick = { showDatePicker = true }) {
+                        val dateLabel = selectedDateMillis?.let { DateTimeUtils.formatDate(it) } ?: "Add optional date"
+                        Text(text = "Date: $dateLabel")
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(title, content) }) {
+            TextButton(onClick = { onSave(title, content, selectedDateMillis) }) {
                 Text("Save")
             }
         },
@@ -231,4 +318,24 @@ private fun JournalComposerDialog(
             }
         }
     )
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedDateMillis = datePickerState.selectedDateMillis
+                        showDatePicker = false
+                    }
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 }

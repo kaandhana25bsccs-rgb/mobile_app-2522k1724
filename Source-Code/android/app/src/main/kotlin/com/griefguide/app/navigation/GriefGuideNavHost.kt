@@ -17,6 +17,7 @@ import com.griefguide.app.data.AppContainer
 import com.griefguide.app.ui.components.GriefGuideBottomBar
 import com.griefguide.app.ui.components.GriefGuideTopBar
 import com.griefguide.app.ui.screens.DatesScreen
+import com.griefguide.app.ui.screens.DatesViewModel
 import com.griefguide.app.ui.screens.ExercisesScreen
 import com.griefguide.app.ui.screens.HomeScreen
 import com.griefguide.app.ui.screens.HomeViewModel
@@ -129,7 +130,10 @@ fun GriefGuideNavHost(
                 JournalScreen(viewModel = journalViewModel)
             }
             composable(AppDestination.Dates.route) {
-                DatesScreen()
+                val datesViewModel: DatesViewModel = viewModel(
+                    factory = DatesViewModel.Factory(appContainer.importantDateRepository)
+                )
+                DatesScreen(viewModel = datesViewModel)
             }
             composable(AppDestination.Exercises.route) {
                 ExercisesScreen()
